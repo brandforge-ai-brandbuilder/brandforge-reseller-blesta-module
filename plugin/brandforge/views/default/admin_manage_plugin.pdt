@@ -86,6 +86,16 @@
     </div>
 
     <div class="mb-3">
+        <label class="form-label" for="brandforge_default_frontend_url">
+            <?php echo $this->_('AdminManagePlugin.field.default_frontend_url', true); ?>
+        </label>
+        <input type="text" class="form-control" id="brandforge_default_frontend_url" name="default_frontend_url"
+               placeholder="https://app.yourbrand.com"
+               value="<?php echo $this->Html->safe($vars->default_frontend_url ?? ''); ?>">
+        <div class="form-text"><?php echo $this->_('AdminManagePlugin.field.default_frontend_url.tooltip', true); ?></div>
+    </div>
+
+    <div class="mb-3">
         <div class="form-check form-switch">
             <input type="checkbox" class="form-check-input" id="brandforge_debug_mode" name="debug_mode"
                    value="1" <?php echo !empty($vars->debug_mode) ? 'checked' : ''; ?>>

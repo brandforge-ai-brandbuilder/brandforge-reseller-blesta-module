@@ -20,8 +20,6 @@ $lang['Brandforge.edit_row.save_btn'] = 'Save Changes';
 // per-product Module Settings)
 $lang['Brandforge.package_meta.plan_code'] = 'Godmode Plan Code';
 $lang['Brandforge.package_meta.plan_code.tooltip'] = 'The plan slug from Godmode\'s package list (Provisioning > Packages). Package Sync (the companion plugin) can fill this in for you once it exists.';
-$lang['Brandforge.package_meta.frontend_url'] = 'Frontend App URL';
-$lang['Brandforge.package_meta.client_area_language'] = 'Client Area Language';
 
 // Service info
 $lang['Brandforge.service_info.service_id'] = 'Godmode Service ID';

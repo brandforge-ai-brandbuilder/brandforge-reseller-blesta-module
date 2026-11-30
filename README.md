@@ -108,6 +108,18 @@ chain anymore. This was a deliberate simplification (not a bug fix): a reseller 
 brand across every plan, not a different Launch-button color per tier, so the per-package override
 was pure UI clutter. No schema change on either side for this one — just re-upload both zips.
 
+**Frontend App URL moved company-wide too (plugin version 1.2.0); Client Area Language was removed
+entirely, not moved.** Same reasoning as Brand Name/Color: a reseller has one white-label frontend
+domain, not a different one per plan, so Frontend App URL is now `default_frontend_url` on the
+plugin's settings page, read by `getPluginDefaults()` (renamed from `getDefaultBranding()` to reflect
+the broader scope) instead of `$package->meta->frontend_url`. Client Area Language was different —
+checked every call site and it was never actually read anywhere in this module (it only did something
+in the WHMCS module, which self-builds its own client template text and needed to know which language
+to render it in; Blesta's dashboard just uses `Language::_()` directly and doesn't branch on it) — so
+it was dropped outright rather than given a company-wide home for a value nothing consumes. Requires
+the plugin's **Upgrade** action again (another `brandforge_settings` column); the module is a plain
+file swap.
+
 ## Structure
 
 ```

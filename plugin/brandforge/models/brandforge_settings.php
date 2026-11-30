@@ -39,6 +39,7 @@ class BrandforgeSettings extends AppModel
             'default_brand_name' => '',
             'default_brand_color' => '',
             'default_brand_color_secondary' => '',
+            'default_frontend_url' => '',
             'debug_mode' => 0,
         ];
     }
@@ -61,6 +62,7 @@ class BrandforgeSettings extends AppModel
             'default_brand_name' => trim((string) ($vars['default_brand_name'] ?? '')),
             'default_brand_color' => trim((string) ($vars['default_brand_color'] ?? '')),
             'default_brand_color_secondary' => trim((string) ($vars['default_brand_color_secondary'] ?? '')),
+            'default_frontend_url' => rtrim(trim((string) ($vars['default_frontend_url'] ?? '')), '/'),
             'debug_mode' => !empty($vars['debug_mode']) ? 1 : 0,
             'date_updated' => $now,
         ];

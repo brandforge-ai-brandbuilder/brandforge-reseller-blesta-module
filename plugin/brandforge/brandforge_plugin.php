@@ -47,6 +47,7 @@ class BrandforgePlugin extends Plugin
                     `default_brand_name` VARCHAR(255) NOT NULL DEFAULT \'\',
                     `default_brand_color` VARCHAR(20) NOT NULL DEFAULT \'\',
                     `default_brand_color_secondary` VARCHAR(20) NOT NULL DEFAULT \'\',
+                    `default_frontend_url` VARCHAR(255) NOT NULL DEFAULT \'\',
                     `debug_mode` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
                     `date_added` DATETIME NOT NULL,
                     `date_updated` DATETIME NOT NULL,
@@ -106,6 +107,17 @@ class BrandforgePlugin extends Plugin
                     // created it on this company) — safe to ignore, same
                     // idempotent spirit as CREATE TABLE IF NOT EXISTS.
                 }
+            }
+        }
+
+        if (version_compare($current_version, '1.2.0', '<')) {
+            // Default Frontend App URL — added in 1.2.0.
+            try {
+                $this->Record->query(
+                    "ALTER TABLE `brandforge_settings` ADD COLUMN `default_frontend_url` VARCHAR(255) NOT NULL DEFAULT '' AFTER `default_brand_color_secondary`"
+                );
+            } catch (Exception $e) {
+                // Already exists — ignore, same as above.
             }
         }
     }

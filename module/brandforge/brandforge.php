@@ -239,35 +239,17 @@ class Brandforge extends Module
         $planCode->attach($fields->tooltip(Language::_('Brandforge.package_meta.plan_code.tooltip', true)));
         $fields->setField($planCode);
 
-        // Brand Name/Color/Secondary Color are deliberately NOT per-package
-        // fields — a reseller sets them once under the plugin's own Default
-        // Branding settings (Settings > Company > Plugins > BrandForge
-        // Package Sync > Manage) and every package/service dashboard falls
-        // back to that, since in practice a reseller wants one consistent
-        // brand across every plan, not a different one per tier.
-
-        $frontendUrl = $fields->label(
-            Language::_('Brandforge.package_meta.frontend_url', true),
-            'brandforge_frontend_url'
-        );
-        $frontendUrl->attach($fields->fieldText(
-            'meta[frontend_url]',
-            $this->packageMetaValue($vars, 'frontend_url'),
-            ['id' => 'brandforge_frontend_url', 'class' => 'form-control']
-        ));
-        $fields->setField($frontendUrl);
-
-        $language = $fields->label(
-            Language::_('Brandforge.package_meta.client_area_language', true),
-            'brandforge_client_area_language'
-        );
-        $language->attach($fields->fieldSelect(
-            'meta[client_area_language]',
-            $this->clientAreaLanguages(),
-            $this->packageMetaValue($vars, 'client_area_language', 'english'),
-            ['id' => 'brandforge_client_area_language', 'class' => 'form-select']
-        ));
-        $fields->setField($language);
+        // Brand Name/Color/Secondary Color, Frontend App URL, and Client
+        // Area Language are deliberately NOT per-package fields — a
+        // reseller sets them once under the plugin's own Default Branding
+        // settings (Settings > Company > Plugins > BrandForge Package Sync
+        // > Manage) and every package/service dashboard falls back to that,
+        // since in practice a reseller has one white-label frontend domain
+        // and one consistent brand across every plan, not a different one
+        // per tier. Client Area Language was dropped entirely (not moved)
+        // — it was never actually read anywhere in this module; it only
+        // did something in the WHMCS module, which self-builds its client
+        // template text and needed to know which language to render it in.
 
         return $fields;
     }
@@ -308,7 +290,7 @@ class Brandforge extends Module
 
     private function buildPackageMeta(array $vars): array
     {
-        $keys = ['plan_code', 'frontend_url', 'client_area_language'];
+        $keys = ['plan_code'];
 
         $meta = [];
         foreach ($keys as $key) {
@@ -333,26 +315,6 @@ class Brandforge extends Module
         }
 
         return $default;
-    }
-
-    private function clientAreaLanguages(): array
-    {
-        // Mirrors the WHMCS module's Client Area Language dropdown
-        // (modules/servers/brandforge/lib/Translator.php) — the Blesta
-        // client-side translation strings themselves are not ported yet
-        // (that's the client service tab / views work, not this module
-        // skeleton), so this only records the admin's choice for now.
-        return [
-            'english' => 'English', 'french' => 'French', 'german' => 'German',
-            'spanish' => 'Spanish', 'italian' => 'Italian', 'dutch' => 'Dutch',
-            'portuguese-pt' => 'Portuguese (PT)', 'portuguese-br' => 'Portuguese (BR)',
-            'russian' => 'Russian', 'czech' => 'Czech', 'hungarian' => 'Hungarian',
-            'romanian' => 'Romanian', 'danish' => 'Danish', 'swedish' => 'Swedish',
-            'norwegian' => 'Norwegian', 'croatian' => 'Croatian', 'estonian' => 'Estonian',
-            'macedonian' => 'Macedonian', 'catalan' => 'Catalan', 'ukranian' => 'Ukrainian',
-            'arabic' => 'Arabic', 'azerbaijani' => 'Azerbaijani', 'chinese' => 'Chinese',
-            'farsi' => 'Farsi', 'hebrew' => 'Hebrew', 'turkish' => 'Turkish',
-        ];
     }
 
     // -------------------------------------------------------------------
@@ -690,31 +652,37 @@ class Brandforge extends Module
     {
         return [
             'tabClientDashboard' => [
-                'name' => $this->getDefaultBranding()['brand_name'] ?: Language::_('Brandforge.tab.dashboard', true),
+                'name' => $this->getPluginDefaults()['brand_name'] ?: Language::_('Brandforge.tab.dashboard', true),
                 'icon' => 'fas fa-rocket',
             ],
         ];
     }
 
     /**
-     * The plugin's own default-branding settings (see plugin/brandforge's
+     * The plugin's own company-wide defaults (see plugin/brandforge's
      * BrandforgeSettings/AdminManagePlugin) — read directly from its table
      * rather than loading its model, since a module and a plugin are
      * separate, independently-installed extensions with no supported path
      * to load one's model from the other. Degrades to all-blank if the
      * plugin isn't installed (table doesn't exist) or the query fails.
      *
-     * @return array{brand_name: string, brand_color: string, brand_color_secondary: string}
+     * @return array{brand_name: string, brand_color: string, brand_color_secondary: string, frontend_url: string}
      */
-    private function getDefaultBranding(): array
+    private function getPluginDefaults(): array
     {
-        $blank = ['brand_name' => '', 'brand_color' => '', 'brand_color_secondary' => ''];
+        $blank = [
+            'brand_name' => '',
+            'brand_color' => '',
+            'brand_color_secondary' => '',
+            'frontend_url' => '',
+        ];
 
         try {
             $row = $this->Record->select([
                 'default_brand_name',
                 'default_brand_color',
                 'default_brand_color_secondary',
+                'default_frontend_url',
             ])
                 ->from('brandforge_settings')
                 ->where('company_id', '=', Configure::get('Blesta.company_id'))
@@ -731,6 +699,7 @@ class Brandforge extends Module
             'brand_name' => (string) ($row->default_brand_name ?? ''),
             'brand_color' => (string) ($row->default_brand_color ?? ''),
             'brand_color_secondary' => (string) ($row->default_brand_color_secondary ?? ''),
+            'frontend_url' => (string) ($row->default_frontend_url ?? ''),
         ];
     }
 
@@ -780,7 +749,7 @@ class Brandforge extends Module
     {
         $fields = $this->serviceFieldsToObject($service->fields);
         $godmodeServiceId = (string) ($fields->godmode_service_id ?? '');
-        $defaultBranding = $this->getDefaultBranding();
+        $defaults = $this->getPluginDefaults();
 
         $data = [
             'has_service' => $godmodeServiceId !== '',
@@ -804,11 +773,12 @@ class Brandforge extends Module
             'workspaces_active' => 0,
             'workspaces' => [],
             // Company-wide defaults only — Brand Name/Color/Secondary Color
-            // are not per-package fields (see getPackageFields()'s docblock),
-            // so there's no package meta to read here at all anymore.
-            'brand_name' => $defaultBranding['brand_name'] ?: 'BrandForge',
-            'brand_color' => $defaultBranding['brand_color'] ?: '#6366f1',
-            'brand_color_secondary' => $defaultBranding['brand_color_secondary'],
+            // and Frontend App URL are not per-package fields (see
+            // getPackageFields()'s docblock), so there's no package meta to
+            // read here at all anymore.
+            'brand_name' => $defaults['brand_name'] ?: 'BrandForge',
+            'brand_color' => $defaults['brand_color'] ?: '#6366f1',
+            'brand_color_secondary' => $defaults['brand_color_secondary'],
         ];
 
         if (!$data['has_service']) {
@@ -816,7 +786,7 @@ class Brandforge extends Module
         }
 
         $api = $this->getApi($row);
-        $frontendUrl = (string) ($package->meta->frontend_url ?? '');
+        $frontendUrl = $defaults['frontend_url'];
 
         $sso = new BrandforgeSso($api);
 
