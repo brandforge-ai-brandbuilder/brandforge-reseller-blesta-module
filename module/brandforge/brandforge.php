@@ -383,6 +383,7 @@ class Brandforge extends Module
         }
 
         $clientId = (int) ($vars['client_id'] ?? 0);
+        $blestaServiceId = $this->blestaServiceIdFrom($vars);
         Loader::loadModels($this, ['Clients']);
         $client = $this->Clients->get($clientId);
 
@@ -393,20 +394,77 @@ class Brandforge extends Module
         $account = $this->findOpenAccount($clientId);
 
         if ($account !== null) {
-            return $this->attachPlanToAccount($api, $row, $account, $planCode);
+            return $this->attachPlanToAccount($api, $row, $account, $planCode, $clientId, $blestaServiceId);
         }
 
-        return $this->createAccount($api, $row, $client, $clientId, $planCode);
+        return $this->createAccount($api, $row, $client, $clientId, $planCode, $blestaServiceId);
     }
 
-    private function createAccount(BrandforgeClient $api, $row, $client, int $clientId, string $planCode)
+    /**
+     * The Blesta service ID, when Blesta passes one to addService().
+     * UNVERIFIED: whether $vars carries 'service_id' depends on how Blesta
+     * reaches addService() (admin Add Service vs. activating a paid order).
+     * When it is absent, subscription_id is simply not sent.
+     */
+    /**
+     * The client's first phone number. Blesta keeps numbers on the contact,
+     * not the client record. Best-effort: no number → empty string.
+     */
+    private function clientPhone($client): string
+    {
+        $contactId = (int) ($client->contact_id ?? 0);
+        if ($contactId <= 0) {
+            return '';
+        }
+
+        try {
+            Loader::loadModels($this, ['Contacts']);
+            $numbers = $this->Contacts->getNumbers($contactId, 'phone');
+            if (empty($numbers)) {
+                $numbers = $this->Contacts->getNumbers($contactId);
+            }
+            return (string) ($numbers[0]->number ?? '');
+        } catch (Throwable $e) {
+            return '';
+        }
+    }
+
+    /**
+     * The client's language (e.g. "de_de"), falling back to the company
+     * default. Godmode normalises it to "de_DE".
+     */
+    private function clientLanguage($client): string
+    {
+        $settings = (array) ($client->settings ?? []);
+        $language = (string) ($settings['language'] ?? '');
+        if ($language === '' && class_exists('Configure')) {
+            $language = (string) (Configure::get('Blesta.language') ?? '');
+        }
+        return $language;
+    }
+
+    private function blestaServiceIdFrom(?array $vars): ?int
+    {
+        $id = $vars['service_id'] ?? null;
+        return is_numeric($id) && (int) $id > 0 ? (int) $id : null;
+    }
+
+    private function createAccount(BrandforgeClient $api, $row, $client, int $clientId, string $planCode, ?int $blestaServiceId = null)
     {
         $payload = BrandforgeMapper::createAccountPayload([
             'email' => $client->email ?? '',
             'first_name' => $client->first_name ?? '',
             'last_name' => $client->last_name ?? '',
             'company_name' => $client->company ?? '',
-        ], $planCode);
+            'country' => $client->country ?? '',
+            'address1' => $client->address1 ?? '',
+            'address2' => $client->address2 ?? '',
+            'city' => $client->city ?? '',
+            'state' => $client->state ?? '',
+            'postcode' => $client->zip ?? '',
+            'phonenumber' => $this->clientPhone($client),
+            'language' => $this->clientLanguage($client),
+        ], $planCode, '', $clientId, $blestaServiceId);
 
         $response = $this->callApi($row, 'create', function () use ($api, $payload) {
             return $api->createAccount($payload);
@@ -437,9 +495,11 @@ class Brandforge extends Module
         ];
     }
 
-    private function attachPlanToAccount(BrandforgeClient $api, $row, $account, string $planCode)
+    private function attachPlanToAccount(BrandforgeClient $api, $row, $account, string $planCode, int $clientId = 0, ?int $blestaServiceId = null)
     {
-        $payload = BrandforgeMapper::addPlanPayload($account->godmode_service_id, $planCode);
+        // A new Blesta service, so its ID is safe to send as subscription_id
+        // (unlike the package-change swap; see addPlanPayload()).
+        $payload = BrandforgeMapper::addPlanPayload($account->godmode_service_id, $planCode, $clientId, $blestaServiceId);
 
         $response = $this->callApi($row, 'add_plan', function () use ($api, $payload) {
             return $api->addPlan($payload);

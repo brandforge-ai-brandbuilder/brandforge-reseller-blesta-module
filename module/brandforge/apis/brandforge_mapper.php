@@ -11,15 +11,14 @@
  *  - lifecycle: service_id (Godmode's UUID for the provisioned account)
  *  - change   : service_id + plan_code (slug of the new plan)
  *
- * DELIBERATELY DROPPED vs. the WHMCS version: whmcs_client_id /
- * whmcs_product_id / whmcs_service_id. Those existed solely so Godmode could
- * build WHMCS deep-links (cart.php/upgrade.php) without querying WHMCS's own
- * DB. Godmode has no platform-agnostic equivalent yet (see
- * brandforge_client.php's class doc comment) — sending Blesta IDs under
- * those WHMCS-named keys would be actively misleading, so this Mapper omits
- * them rather than invent an unsupported contract. Effect: provisioning
- * works fully; Godmode-side deep-links for Blesta customers won't exist
- * until Godmode adds a generic billing_platform/external_id concept.
+ * Blesta identifiers (see billingFields()), the counterpart of the WHMCS
+ * module's whmcs_client_id / whmcs_service_id, as agreed with Godmode:
+ *  - blesta_client_id : the Blesta client ID (stored on the end client)
+ *  - subscription_id  : the Blesta service ID, when known. Stored on the
+ *                       plan; a retried call with the same value returns
+ *                       the existing plan instead of adding another.
+ * create also sends the client's contact and locale fields (country,
+ * address1, address2, city, state, postcode, phonenumber, language).
  */
 class BrandforgeMapper
 {
@@ -34,9 +33,14 @@ class BrandforgeMapper
      *                              WHMCS's $params['password'] did; leave blank if unavailable and let
      *                              Godmode/BrandForge issue its own credential (e.g. via SSO-only access).
      */
-    public static function createAccountPayload(array $clientDetails, string $planCode, string $password = ''): array
-    {
-        return [
+    public static function createAccountPayload(
+        array $clientDetails,
+        string $planCode,
+        string $password = '',
+        ?int $blestaClientId = null,
+        ?int $blestaServiceId = null
+    ): array {
+        $payload = [
             'email' => $clientDetails['email'] ?? '',
             'first_name' => $clientDetails['first_name'] ?? '',
             'last_name' => $clientDetails['last_name'] ?? '',
@@ -44,6 +48,44 @@ class BrandforgeMapper
             'plan_code' => $planCode,
             'password' => $password,
         ];
+
+        // Contact and locale fields, under the names Godmode reads (the
+        // WHMCS-style ones). Blank values are left out so Godmode falls back
+        // to its own defaults (e.g. locale and timezone from the country).
+        $optional = [
+            'country' => strtoupper(trim((string) ($clientDetails['country'] ?? ''))),
+            'address1' => $clientDetails['address1'] ?? '',
+            'address2' => $clientDetails['address2'] ?? '',
+            'city' => $clientDetails['city'] ?? '',
+            'state' => $clientDetails['state'] ?? '',
+            'postcode' => $clientDetails['postcode'] ?? '',
+            'phonenumber' => $clientDetails['phonenumber'] ?? '',
+            'language' => $clientDetails['language'] ?? '',
+        ];
+        foreach ($optional as $key => $value) {
+            $value = trim((string) $value);
+            if ($value !== '') {
+                $payload[$key] = $value;
+            }
+        }
+
+        return $payload + self::billingFields($blestaClientId, $blestaServiceId);
+    }
+
+    /**
+     * Blesta identifiers sent alongside create/add_plan. IDs that are not
+     * known (null or not positive) are left out rather than sent empty.
+     */
+    public static function billingFields(?int $blestaClientId, ?int $blestaServiceId): array
+    {
+        $fields = [];
+        if ($blestaClientId !== null && $blestaClientId > 0) {
+            $fields['blesta_client_id'] = (string) $blestaClientId;
+        }
+        if ($blestaServiceId !== null && $blestaServiceId > 0) {
+            $fields['subscription_id'] = (string) $blestaServiceId;
+        }
+        return $fields;
     }
 
     /**
@@ -96,12 +138,22 @@ class BrandforgeMapper
      * Used both when a customer's second-or-later package attaches to their
      * existing account, and for the "new plan" half of a package-change
      * swap (see changeServicePackage() in brandforge.php).
+     *
+     * Pass $blestaServiceId ONLY for a new Blesta service. Never pass it on a
+     * package-change swap: Godmode treats a repeated subscription_id as a
+     * retry and returns the existing (old) plan instead of adding the new
+     * one, and the swap's terminate_plan would then remove the customer's
+     * only plan.
      */
-    public static function addPlanPayload(string $godmodeServiceId, string $planCode): array
-    {
+    public static function addPlanPayload(
+        string $godmodeServiceId,
+        string $planCode,
+        ?int $blestaClientId = null,
+        ?int $blestaServiceId = null
+    ): array {
         return [
             'service_id' => $godmodeServiceId,
             'plan_code' => $planCode,
-        ];
+        ] + self::billingFields($blestaClientId, $blestaServiceId);
     }
 }

@@ -130,22 +130,31 @@ plugin/brandforge/     # extends Plugin — admin package-sync UI (WHMCS addon m
 Mirrors the WHMCS repo's `modules/servers/brandforge` + `modules/addons/brandforge` split — Blesta
 calls the same idea Module + Plugin instead of Server + Addon.
 
-## Known cross-repo gap — Godmode API is not fully platform-agnostic
+## Blesta data sent to Godmode
 
-`POST /provision/create` and `/add_plan` accept generic params (`email`, `plan_code`,
-`service_id`) that work fine here, but the WHMCS module additionally round-tripped
-`whmcs_client_id`/`whmcs_product_id`/`whmcs_service_id` so Godmode could build WHMCS
-deep-links (`cart.php`/`upgrade.php`) without querying WHMCS's own DB. Godmode's schema
-(`EndClient`/`EndClientPlan`/`Package`) has **only** WHMCS-shaped columns — no generic
-`billing_platform`/`external_id` concept yet (same gap already identified for a prior
-Upmind integration investigation).
+`POST /provision/create` sends, besides email/name/company/`plan_code`, everything Godmode
+reads for a Blesta customer (`BrandforgeMapper::createAccountPayload()`); blank values are
+left out:
 
-This module **omits those fields** rather than invent an unsupported contract
-(`apis/brandforge_mapper.php` has the detail). Effect: provisioning (create, suspend,
-terminate, SSO, etc.) works fully end-to-end. Any Godmode-side UI/logic that builds a
-"manage this customer's plan" deep-link for a Blesta-provisioned customer will not have
-one until `godmode` (Rails) adds a generic billing-platform concept and Blesta-aware
-link generation. Track that as separate `godmode` work, not a client-side workaround.
+| Param | Value |
+|---|---|
+| `blesta_client_id` | Blesta client ID (stored on the end client) |
+| `subscription_id` | Blesta service ID, when known (stored on the plan; makes retries idempotent) |
+| `country` | 2-letter code, e.g. `DE` |
+| `address1`, `address2`, `city`, `state`, `postcode` | From the Blesta client (`zip` → `postcode`) |
+| `phonenumber` | The client contact's first phone number |
+| `language` | Blesta client language, e.g. `de_de` (company default if unset) |
+
+`POST /provision/add_plan` for a new Blesta service sends `blesta_client_id` and
+`subscription_id` too.
+
+- `subscription_id` is only sent when Blesta passes `service_id` to `addService()`.
+  **Unverified** whether it does, for admin Add Service and for paid-order activation.
+  If it doesn't, the field is simply left out; check the module log on a live install.
+- The package-change swap (`changeServicePackage()`, add then terminate) deliberately
+  sends **no** `subscription_id`: Godmode treats a repeated one as a retry and would
+  return the old plan, and the following `terminate_plan` would then remove the
+  customer's only plan.
 
 ## Next steps
 
@@ -170,8 +179,8 @@ link generation. Track that as separate `godmode` work, not a client-side workar
    are confirmed against core source, consider automating the Module Row ID field
    (currently manual entry) by listing the installed module's rows for the admin to pick
    from, closing the one deliberate gap vs. WHMCS's `WhmcsServerManager`.
-5. Flag the Godmode-side `billing_platform` gap above to whoever owns `godmode` so it
-   gets scheduled — it also unblocks the Upmind integration.
+5. On a live install, confirm a new service's `subscription_id` arrives (see "Blesta data
+   sent to Godmode").
 
 ## License
 

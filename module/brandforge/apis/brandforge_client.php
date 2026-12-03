@@ -12,17 +12,10 @@ require_once dirname(__FILE__) . DS . 'brandforge_exceptions.php';
  * reference/modules/create.md §13). Call maskPayload() before logging a
  * request from the Module class.
  *
- * KNOWN GAP: the WHMCS Mapper round-tripped whmcs_client_id/whmcs_product_id/
- * whmcs_service_id in the create/add_plan payloads so Godmode could build
- * WHMCS deep-links (cart.php/upgrade.php) without querying WHMCS's DB.
- * Godmode's API and schema have no platform-agnostic equivalent yet (same
- * gap already identified for an Upmind integration) — this client
- * deliberately omits those fields rather than invent a contract Godmode
- * doesn't support. Effect: provisioning works fully; any Godmode-side UI
- * that builds a "manage this customer's plan" deep-link for a
- * Blesta-provisioned customer will not have one until Godmode adds a
- * generic billing_platform/external_id concept. Track and fix on the
- * Godmode (Rails) side, not by hacking around it here.
+ * Blesta identifiers: where the WHMCS Mapper sent whmcs_client_id /
+ * whmcs_service_id, this module sends blesta_client_id and
+ * subscription_id on create/add_plan. See
+ * BrandforgeMapper::billingFields().
  */
 class BrandforgeClient
 {
